@@ -73,4 +73,9 @@ pub enum Cmd {
         #[arg(long, default_value_t = 64)]
         size_mib: usize,
     },
+    Chase {
+        /// Array size in MiB.
+        #[arg(long, default_value_t = 64)]
+        size_mib: usize,
+    },
 }

@@ -46,7 +46,7 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
     Ok(())
 }
 
-fn xorshift(s: &mut u64) -> u64 {
+pub fn xorshift(s: &mut u64) -> u64 {
     *s ^= *s << 13;
     *s ^= *s >> 7;
     *s ^= *s << 17;
