@@ -15,7 +15,7 @@ Six experiments, each a few lines of kernel code timed under a counter group:
 | `branch` | what does an unpredictable `if` cost, and when does the compiler remove it? |
 | `share` | what happens when two cores write different variables in the same cache line? |
 
-Full tables and the analysis behind every number: [RESULTS.md](RESULTS.md).
+Step-by-step walkthrough with full tables, analysis and self-check questions: [codelab.md](codelab.md).
 
 ## Test bench
 
