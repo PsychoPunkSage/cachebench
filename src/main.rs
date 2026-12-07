@@ -1,4 +1,5 @@
 mod bench;
+mod branch;
 mod chase;
 mod cli;
 mod cpu;
@@ -31,6 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Cmd::Stride { size_mib } => stride::run(&group, size_mib, cli.warmup, cli.reps)?,
         Cmd::Pattern { size_mib } => pattern::run(&group, size_mib, cli.warmup, cli.reps)?,
         Cmd::Chase { size_mib } => chase::run(&group, size_mib, cli.warmup, cli.reps, cli.pages)?,
+        Cmd::Branch { size_mib } => branch::run(&group, size_mib, cli.warmup, cli.reps)?,
     }
 
     Ok(())

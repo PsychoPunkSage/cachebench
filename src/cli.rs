@@ -89,4 +89,10 @@ pub enum Cmd {
         #[arg(long, default_value_t = 64)]
         size_mib: usize,
     },
+    /// Sum bytes below a threshold: branch prediction vs how often the branch is taken
+    Branch {
+        /// Array size in MiB; small enough to stay in cache, so only branches cost time.
+        #[arg(long, default_value_t = 1)]
+        size_mib: usize,
+    },
 }
