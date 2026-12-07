@@ -1,0 +1,26 @@
+{
+  "environment": "web",
+  "format": "html",
+  "prefix": "https://storage.googleapis.com",
+  "mainga": "UA-49880327-14",
+  "updated": "2026-12-07T20:52:37+05:30",
+  "id": "cachebench",
+  "duration": 73,
+  "title": "Measuring the CPU with cachebench",
+  "authors": "Abhinav Prakash",
+  "summary": "Measure CPU caches, prefetching, TLBs, branch prediction and false sharing in Rust, reading hardware counters through raw perf_event_open.",
+  "source": "codelab.md",
+  "theme": "",
+  "status": [
+    "published"
+  ],
+  "category": [
+    "performance"
+  ],
+  "tags": [
+    "cpu-cache",
+    "performance",
+    "rust"
+  ],
+  "url": "cachebench"
+}
