@@ -7,6 +7,7 @@ mod mem;
 mod pattern;
 mod perf;
 mod seq;
+mod share;
 mod stride;
 
 use clap::Parser;
@@ -33,6 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Cmd::Pattern { size_mib } => pattern::run(&group, size_mib, cli.warmup, cli.reps)?,
         Cmd::Chase { size_mib } => chase::run(&group, size_mib, cli.warmup, cli.reps, cli.pages)?,
         Cmd::Branch { size_mib } => branch::run(&group, size_mib, cli.warmup, cli.reps)?,
+        Cmd::Share { iters } => share::run(&group, iters, cpu, cli.warmup, cli.reps)?,
     }
 
     Ok(())

@@ -2,6 +2,10 @@ use std::{fs::read_to_string, num::ParseIntError};
 
 use crate::cli::CoreSel;
 
+/// sysfs directories of the hybrid PMUs: P-cores (`cpu_core`) and E-cores (`cpu_atom`).
+/// Each holds a `cpus` list and the perf `type` id for that core type.
+const PMU_DIRS: [&str; 2] = ["/sys/devices/cpu_core", "/sys/devices/cpu_atom"];
+
 /// Parses a kernel CPU list such as `0-3,6` into `[0, 1, 2, 3, 6]`.
 pub fn parse_cpu_list(s: &str) -> Result<Vec<usize>, ParseIntError> {
     if s.trim().is_empty() {
@@ -23,16 +27,16 @@ pub fn parse_cpu_list(s: &str) -> Result<Vec<usize>, ParseIntError> {
 
 /// Maps a core selection to a CPU number; `P`/`E` pick the last CPU of that type.
 pub fn resolve(sel: &CoreSel) -> Result<usize, String> {
-    let last_cpu = |file_path: &str| -> Result<usize, String> {
-        let s = read_to_string(file_path).map_err(|e| format!("Error reading CPU: {e}"))?;
-        Ok(*parse_cpu_list(&s)
-            .map_err(|e| format!("Parsing error: {e}"))?
+    let last_cpu = |dir: &str| -> Result<usize, String> {
+        let path = format!("{dir}/cpus");
+        read_cpu_list(&path)?
             .last()
-            .ok_or("No CPU listed")?)
+            .copied()
+            .ok_or_else(|| format!("{path} lists no CPUs"))
     };
     match sel {
-        CoreSel::P => last_cpu("/sys/devices/cpu_core/cpus"),
-        CoreSel::E => last_cpu("/sys/devices/cpu_atom/cpus"),
+        CoreSel::P => last_cpu(PMU_DIRS[0]),
+        CoreSel::E => last_cpu(PMU_DIRS[1]),
         CoreSel::Id(i) => Ok(*i as usize),
     }
 }
@@ -63,32 +67,38 @@ pub fn pin(cpu: usize) -> Result<(), String> {
 
 /// Returns the perf PMU type id (`cpu_core` or `cpu_atom`) for the core type `cpu` belongs to.
 pub fn pmu_type(cpu: usize) -> Result<u32, String> {
-    let cpu_type = |path: &str| -> Result<u32, String> {
-        read_to_string(path)
-            .map_err(|e| format!("Error reading CPU type: {e}"))?
-            .trim()
-            .parse::<u32>()
-            .map_err(|e| format!("Parsing Error: {e}"))
-    };
+    let (dir, _) = pmu_of(cpu)?;
+    let path = format!("{dir}/type");
+    read_to_string(&path)
+        .map_err(|e| format!("reading {path}: {e}"))?
+        .trim()
+        .parse::<u32>()
+        .map_err(|e| format!("parsing {path}: {e}"))
+}
 
-    let perf_cpu = parse_cpu_list(
-        &read_to_string("/sys/devices/cpu_core/cpus")
-            .map_err(|e| format!("Error reading cpu list content: {e}"))?,
-    )
-    .map_err(|e| format!("Error parsing cpu list {e}"))?;
-    let eff_cpu = parse_cpu_list(
-        &read_to_string("/sys/devices/cpu_atom/cpus")
-            .map_err(|e| format!("Error reading cpu list content: {e}"))?,
-    )
-    .map_err(|e| format!("Error parsing cpu list {e}"))?;
+/// All CPUs of the same core type (P or E) as `cpu`, including `cpu` itself.
+pub fn same_type_cpus(cpu: usize) -> Result<Vec<usize>, String> {
+    pmu_of(cpu).map(|(_, cpus)| cpus)
+}
 
-    if perf_cpu.contains(&cpu) {
-        Ok(cpu_type("/sys/devices/cpu_core/type")?)
-    } else if eff_cpu.contains(&cpu) {
-        Ok(cpu_type("/sys/devices/cpu_atom/type")?)
-    } else {
-        Err("undefined CPU type detected".to_string())
+/// Finds the PMU directory whose CPU list contains `cpu`, with that list.
+fn pmu_of(cpu: usize) -> Result<(&'static str, Vec<usize>), String> {
+    for dir in PMU_DIRS {
+        let cpus = read_cpu_list(&format!("{dir}/cpus"))?;
+        if cpus.contains(&cpu) {
+            return Ok((dir, cpus));
+        }
     }
+    Err(format!(
+        "cpu {cpu} is in neither {} nor {}",
+        PMU_DIRS[0], PMU_DIRS[1]
+    ))
+}
+
+/// Reads and parses a sysfs CPU list file such as `/sys/devices/cpu_core/cpus`.
+fn read_cpu_list(path: &str) -> Result<Vec<usize>, String> {
+    let s = read_to_string(path).map_err(|e| format!("reading {path}: {e}"))?;
+    parse_cpu_list(&s).map_err(|e| format!("parsing {path}: {e}"))
 }
 
 #[cfg(test)]
@@ -117,5 +127,37 @@ mod tests {
         // P, E assetions are not possible as it depends on machine
         assert_eq!(resolve(&CoreSel::Id(5)).unwrap(), 5);
         assert_eq!(resolve(&CoreSel::Id(500)).unwrap(), 500);
+    }
+
+    #[test]
+    fn read_cpu_list_reports_path_on_error() {
+        let err = read_cpu_list("/nonexistent/cpus").unwrap_err();
+        assert!(err.contains("/nonexistent/cpus"), "{err}");
+    }
+
+    // The tests below read sysfs, so they need a hybrid CPU with both PMU directories.
+
+    #[test]
+    fn same_type_cpus_returns_the_list_holding_cpu() {
+        for dir in PMU_DIRS {
+            let cpus = read_cpu_list(&format!("{dir}/cpus")).unwrap();
+            for &c in &cpus {
+                assert_eq!(same_type_cpus(c).unwrap(), cpus, "cpu {c} in {dir}");
+            }
+        }
+    }
+
+    #[test]
+    fn same_type_cpus_rejects_unknown_cpu() {
+        let err = same_type_cpus(usize::MAX).unwrap_err();
+        assert!(err.contains("neither"), "{err}");
+    }
+
+    #[test]
+    fn pmu_type_differs_between_core_types() {
+        let first = |dir: &str| read_cpu_list(&format!("{dir}/cpus")).unwrap()[0];
+        let p = pmu_type(first(PMU_DIRS[0])).unwrap();
+        let e = pmu_type(first(PMU_DIRS[1])).unwrap();
+        assert_ne!(p, e);
     }
 }

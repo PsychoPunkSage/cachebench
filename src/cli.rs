@@ -95,4 +95,10 @@ pub enum Cmd {
         #[arg(long, default_value_t = 1)]
         size_mib: usize,
     },
+    /// Two threads increment their own counters: smae cache line vs padded apart
+    Share {
+        /// Increments per thread.
+        #[arg(long, default_value_t = 100_000_000)]
+        iters: u64,
+    },
 }
