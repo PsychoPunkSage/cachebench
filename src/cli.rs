@@ -42,6 +42,9 @@ pub struct Cli {
     /// Page size backing experiment buffers.
     #[arg(long, value_enum, default_value = "4k")]
     pub pages: Pages,
+    /// Also write the result rows, at full precision, as CSV to this file.
+    #[arg(long, global = true)]
+    pub csv: Option<std::path::PathBuf>,
     #[command(subcommand)]
     pub cmd: Cmd,
 }
@@ -57,10 +60,13 @@ fn parse_odd(s: &str) -> Result<usize, String> {
     Ok(n)
 }
 
+/// Page size for experiment buffers.
 #[derive(ValueEnum, Clone, Copy, Debug)]
 pub enum Pages {
+    /// 4 KiB pages, the default.
     #[value(name = "4k")]
     Small,
+    /// 2 MiB transparent huge pages.
     #[value(name = "2m")]
     Huge,
 }
@@ -74,16 +80,19 @@ pub enum Cmd {
         #[arg(long, default_value_t = 64)]
         size_mib: usize,
     },
+    /// Sum every k-th element of an array, k = 1 .. 1024.
     Stride {
         /// Array size in MiB.
         #[arg(long, default_value_t = 64)]
         size_mib: usize,
     },
+    /// Sum an array through an index array, in order vs shuffled.
     Pattern {
         /// Array size in MiB.
         #[arg(long, default_value_t = 64)]
         size_mib: usize,
     },
+    /// Pointer chase through a random single-cycle chain: latency per cache level.
     Chase {
         /// Array size in MiB.
         #[arg(long, default_value_t = 64)]
@@ -95,7 +104,7 @@ pub enum Cmd {
         #[arg(long, default_value_t = 1)]
         size_mib: usize,
     },
-    /// Two threads increment their own counters: smae cache line vs padded apart
+    /// Two threads increment their own counters: same cache line vs padded apart
     Share {
         /// Increments per thread.
         #[arg(long, default_value_t = 100_000_000)]

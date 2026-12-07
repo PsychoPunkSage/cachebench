@@ -2,10 +2,16 @@
 
 use std::{hint::black_box, time::Duration};
 
-use crate::{bench::measure, perf::Group};
+use crate::{bench::measure, csv::Csv, perf::Group};
 
 /// Sums a `size_mib` array of `u32` front to back and prints time per element and bandwidth.
-pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result<(), String> {
+pub fn run(
+    group: &Group,
+    size_mib: usize,
+    warmup: usize,
+    reps: usize,
+    csv: &mut Csv,
+) -> Result<(), String> {
     let n = size_mib * 1024 * 1024 / std::mem::size_of::<u32>();
     // Non-zero values, so every page is really written and backed by its own memory.
     let data = (0..n as u32).collect::<Vec<u32>>();
@@ -18,6 +24,8 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
     };
 
     let s = measure(warmup, reps, group, kernel)?;
+    csv.header(&["size_mib"], &group.names)?;
+    csv.measurement(&[size_mib.to_string()], &s, n as f64)?;
 
     let row = |label: &str, t: Duration| {
         let secs = t.as_secs_f64();

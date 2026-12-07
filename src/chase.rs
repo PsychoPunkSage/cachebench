@@ -3,6 +3,7 @@ use std::hint::black_box;
 use crate::{
     bench::measure,
     cli::Pages,
+    csv::Csv,
     mem::{anon_huge_kib, Buf},
     pattern::xorshift,
     perf::Group,
@@ -22,6 +23,7 @@ pub fn run(
     warmup: usize,
     reps: usize,
     pages: Pages,
+    csv: &mut Csv,
 ) -> Result<(), String> {
     let slot = std::mem::size_of::<u32>();
     let max_bytes = size_mib * 1024 * 1024;
@@ -32,6 +34,7 @@ pub fn run(
     print!("  {:>9} {:>10} {:>9}", "size", "ns/step", "hugeKiB");
     group.names.iter().for_each(|name| print!(" {name:>13}"));
     println!();
+    csv.header(&["pages", "bytes", "huge_kib"], &group.names)?;
 
     let mut bytes = 16 * 1024;
     while bytes <= max_bytes {
@@ -44,6 +47,8 @@ pub fn run(
 
         let kernel = || chase(black_box(buf.as_slice()), steps);
         let s = measure(warmup, reps, group, kernel)?;
+        let keys = [format!("{pages:?}"), bytes.to_string(), huge_kib.to_string()];
+        csv.measurement(&keys, &s, steps as f64)?;
 
         let size = if bytes < 1024 * 1024 {
             format!("{} KiB", bytes / 1024)

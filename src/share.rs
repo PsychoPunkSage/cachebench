@@ -1,6 +1,7 @@
 use crate::{
     bench::{measure, Stats},
     cpu::{pin, same_type_cpus},
+    csv::Csv,
     perf::Group,
 };
 
@@ -33,6 +34,7 @@ pub fn run(
     main_cpu: usize,
     warmup: usize,
     reps: usize,
+    csv: &mut Csv,
 ) -> Result<(), String> {
     // Same core type as main, so the two cores differ only in position, not design.
     let partner = same_type_cpus(main_cpu)?
@@ -61,6 +63,7 @@ pub fn run(
         "  {:>7} {:>8} {:>8} {:>11}",
         "layout", "ns", "cycles", "l1d-misses"
     );
+    csv.header(&["layout"], &group.names)?;
 
     // Same threads, loop and timing for both rows; only the addresses of a and b differ.
     for (layout, a, b) in [
@@ -68,6 +71,7 @@ pub fn run(
         ("padded", &padded.a.0, &padded.b.0),
     ] {
         let s = contend(a, b, partner, group, iters, warmup, reps)?;
+        csv.measurement(&[layout.to_string()], &s, iters as f64)?;
         println!(
             "  {:>7} {:>8.3} {:>8.2} {:>11.4}",
             layout,

@@ -3,6 +3,7 @@ mod branch;
 mod chase;
 mod cli;
 mod cpu;
+mod csv;
 mod mem;
 mod pattern;
 mod perf;
@@ -28,14 +29,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pmu
     );
 
+    let mut out = csv::Csv::create(cli.csv.as_deref())?;
+    let (w, r) = (cli.warmup, cli.reps);
     match cli.cmd {
-        Cmd::Seq { size_mib } => seq::run(&group, size_mib, cli.warmup, cli.reps)?,
-        Cmd::Stride { size_mib } => stride::run(&group, size_mib, cli.warmup, cli.reps)?,
-        Cmd::Pattern { size_mib } => pattern::run(&group, size_mib, cli.warmup, cli.reps)?,
-        Cmd::Chase { size_mib } => chase::run(&group, size_mib, cli.warmup, cli.reps, cli.pages)?,
-        Cmd::Branch { size_mib } => branch::run(&group, size_mib, cli.warmup, cli.reps)?,
-        Cmd::Share { iters } => share::run(&group, iters, cpu, cli.warmup, cli.reps)?,
+        Cmd::Seq { size_mib } => seq::run(&group, size_mib, w, r, &mut out)?,
+        Cmd::Stride { size_mib } => stride::run(&group, size_mib, w, r, &mut out)?,
+        Cmd::Pattern { size_mib } => pattern::run(&group, size_mib, w, r, &mut out)?,
+        Cmd::Chase { size_mib } => chase::run(&group, size_mib, w, r, cli.pages, &mut out)?,
+        Cmd::Branch { size_mib } => branch::run(&group, size_mib, w, r, &mut out)?,
+        Cmd::Share { iters } => share::run(&group, iters, cpu, w, r, &mut out)?,
     }
+    out.finish()?;
 
     Ok(())
 }

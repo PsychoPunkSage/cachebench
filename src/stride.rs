@@ -1,8 +1,14 @@
 use std::hint::black_box;
 
-use crate::{bench::measure, perf::Group};
+use crate::{bench::measure, csv::Csv, perf::Group};
 
-pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result<(), String> {
+pub fn run(
+    group: &Group,
+    size_mib: usize,
+    warmup: usize,
+    reps: usize,
+    csv: &mut Csv,
+) -> Result<(), String> {
     let n = size_mib * 1024 * 1024 / std::mem::size_of::<u32>();
 
     let data = (0..n as u32).collect::<Vec<u32>>();
@@ -17,6 +23,7 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
     );
     group.names.iter().for_each(|name| print!(" {name:>13}"));
     println!();
+    csv.header(&["k", "stride_bytes"], &group.names)?;
 
     (0..=10).try_for_each(|pow| {
         let k = 1 << pow;
@@ -30,6 +37,8 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
 
         // `step_by(k)` visits indices 0, k, 2k, ..., so ceil(n / k) elements.
         let accesses = n.div_ceil(k);
+        let keys = [k.to_string(), (k * std::mem::size_of::<u32>()).to_string()];
+        csv.measurement(&keys, &stats, accesses as f64)?;
         print!(
             "  {k:>5} {:>7} {accesses:>10} {:>10.3}",
             k * std::mem::size_of::<u32>(),

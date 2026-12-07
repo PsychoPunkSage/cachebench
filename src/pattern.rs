@@ -1,8 +1,14 @@
 use std::hint::black_box;
 
-use crate::{bench::measure, perf::Group};
+use crate::{bench::measure, csv::Csv, perf::Group};
 
-pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result<(), String> {
+pub fn run(
+    group: &Group,
+    size_mib: usize,
+    warmup: usize,
+    reps: usize,
+    csv: &mut Csv,
+) -> Result<(), String> {
     let n = size_mib * 1024 * 1024 / std::mem::size_of::<u32>();
 
     let data = (0..n as u32).collect::<Vec<u32>>();
@@ -21,6 +27,7 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
     print!("  {:<8} {:>10}", "order", "ns/access");
     group.names.iter().for_each(|name| print!(" {name:>13}"));
     println!();
+    csv.header(&["order"], &group.names)?;
 
     for ops in [("seq", seq_idx), ("random", rdm_idx)] {
         let kernel = || {
@@ -30,6 +37,7 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
         };
 
         let s = measure(warmup, reps, group, kernel)?;
+        csv.measurement(&[ops.0.to_string()], &s, n as f64)?;
 
         // Every index is visited once, so both orders make exactly n accesses.
         print!(
