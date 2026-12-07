@@ -18,7 +18,6 @@
       color: red;
     }
   </style>
-  <link rel="stylesheet" href="dark.css">
 </head>
 <body>
   <google-codelab-analytics gaid="UA-49880327-14" ga4id=""></google-codelab-analytics>
@@ -136,19 +135,13 @@ for each rep {
 target/release/cachebench [--core p|e|&lt;id&gt;] [--warmup N] [--reps N] [--pages 4k|2m] [--csv FILE] &lt;experiment&gt;
 </code></pre>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>Why stop the clock before </strong></p>
-<p><strong><code>group.disable()</code></strong></p>
-<p><strong>, not after?</strong></p>
+<h3 is-upgraded>Q. Why stop the clock before <code>group.disable()</code>, not after?</h3>
 <aside class="special"><p><code>disable</code> is an <code>ioctl</code> syscall. Timing it would add a fixed syscall cost to every measurement, which matters most for short kernels. </p>
 </aside>
-<p><strong>Why must </strong></p>
-<p><strong><code>--reps</code></strong></p>
-<p><strong> be odd?</strong></p>
+<h3 is-upgraded>Q. Why must <code>--reps</code> be odd?</h3>
 <aside class="special"><p> With an odd count the median is one real measured run. With an even count it would be the mean of the two middle runs, a value that never happened. </p>
 </aside>
-<p><strong>What goes wrong without </strong></p>
-<p><strong><code>black_box</code></strong></p>
-<p><strong>?</strong></p>
+<h3 is-upgraded>Q. What goes wrong without <code>black_box</code>?</h3>
 <aside class="special"><p> The compiler sees a loop whose result is unused (or whose input is a constant) and deletes or precomputes it. You would time nothing and get impossibly fast numbers. </p>
 </aside>
 
@@ -198,10 +191,10 @@ cachebench --core e seq
 <li>Same binary, same instruction count on both cores. The E-core uses fewer cycles but is slower because it runs at a lower clock (~1.9 GHz vs ~2.8 GHz). The loop is memory-bound: DRAM waits are fixed in ns, so a faster clock spends more cycles waiting.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>The E-core needs fewer cycles per element yet takes longer. How?</strong></p>
+<h3 is-upgraded>Q. The E-core needs fewer cycles per element yet takes longer. How?</h3>
 <aside class="special"><p> Memory latency is fixed in nanoseconds. A slower clock means each nanosecond of waiting costs fewer cycles, so the cycle count drops while wall time grows. </p>
 </aside>
-<p><strong>Why are L1d misses below 1/16 per element?</strong></p>
+<h3 is-upgraded>Q. Why are L1d misses below 1/16 per element?</h3>
 <aside class="special"><p> A 64 B line holds 16 <code>u32</code>s, so a plain miss per line would be 1/16. The prefetchers fetch lines ahead of the loads, so many lines are already in L1d on arrival. </p>
 </aside>
 
@@ -271,12 +264,10 @@ cachebench --core e seq
 <li><code>step_by(k)</code> with a runtime <code>k</code> compiles to a scalar loop of 8 instructions per access, so even k = 1 is ~2.7x slower than <code>seq</code>&#39;s vectorised loop over the same memory.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>Why does the cost per access jump around a 64 B stride?</strong></p>
+<h3 is-upgraded>Q. Why does the cost per access jump around a 64 B stride?</h3>
 <aside class="special"><p> Memory moves in 64 B lines. Below 64 B, several accesses share each fetched line; from 64 B on, every access needs a line of its own. </p>
 </aside>
-<p><strong>Why is k = 1 slower than </strong></p>
-<p><strong><code>seq</code></strong></p>
-<p><strong> when both read every element?</strong></p>
+<h3 is-upgraded>Q. Why is k = 1 slower than <code>seq</code> when both read every element?</h3>
 <aside class="special"><p> Different code: <code>seq</code> vectorises (4 elements per instruction), while <code>step_by</code> with a runtime step stays scalar, so it spends more instructions per element. </p>
 </aside>
 
@@ -318,10 +309,10 @@ cachebench --core e seq
 <li>L1d misses exceed 1 per access: ~1 for <code>data</code>, ~1/16 for the <code>idx</code> stream, and the rest from page-table walks, since random access over 64 MiB misses the TLB almost every time and the walker reads page-table entries through L1d.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>How can random access cost 5 ns when one DRAM access takes ~100 ns?</strong></p>
+<h3 is-upgraded>Q. How can random access cost 5 ns when one DRAM access takes ~100 ns?</h3>
 <aside class="special"><p> The CPU doesn&#39;t predict anything: it already knows the addresses, because <code>idx</code> is read in order. It starts many loads together, so ~20 misses overlap. </p>
 </aside>
-<p><strong>What would remove that overlap?</strong></p>
+<h3 is-upgraded>Q. What would remove that overlap?</h3>
 <aside class="special"><p> Making each address depend on the previous load&#39;s result, which is exactly the pointer chase in the next step. </p>
 </aside>
 
@@ -468,31 +459,22 @@ cachebench --pages 2m chase
 <li><code>llc-misses</code> stays ~2 per step even with huge pages, so the second L3 miss is not the page walk. Likely the adjacent-line prefetcher fetching the other half of each 128-byte pair, which this event also counts; not verified with a demand-only event.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>Why </strong></p>
-<p><strong><code>% i</code></strong></p>
-<p><strong> and not </strong></p>
-<p><strong><code>% (i + 1)</code></strong></p>
-<p><strong> in Sattolo&#39;s loop?</strong></p>
+<h3 is-upgraded>Q. Why <code>% i</code> and not <code>% (i + 1)</code> in Sattolo&#39;s loop?</h3>
 <aside class="special"><p> With <code>j == i</code> allowed, a swap can do nothing and leave a slot pointing to itself, a loop that never joins the rest. <code>% i</code> makes every swap glue two loops together. </p>
 </aside>
-<p><strong>Why must the seed be nonzero?</strong></p>
+<h3 is-upgraded>Q. Why must the seed be nonzero?</h3>
 <aside class="special"><p> xorshift with state 0 returns 0 forever, so every <code>j = 0</code>. The chain is still one cycle, but in order (0 -&gt; 1 -&gt; 2 ...), which the prefetcher follows: a sequential scan, not a latency test. </p>
 </aside>
-<p><strong>Why at least 2^20 steps per size?</strong></p>
+<h3 is-upgraded>Q. Why at least 2^20 steps per size?</h3>
 <aside class="special"><p> At 16 KiB one lap is 4096 steps, ~4 µs: too short to time reliably. Extra laps over a small chain are still the same loop. </p>
 </aside>
-<p><strong>Why call </strong></p>
-<p><strong><code>madvise</code></strong></p>
-<p><strong> before the first write?</strong></p>
+<h3 is-upgraded>Q. Why call <code>madvise</code> before the first write?</h3>
 <aside class="special"><p> The kernel decides a page&#39;s size when the page is first touched. Writing first creates 4 KiB pages, and a later <code>madvise</code> is too late. </p>
 </aside>
-<p><strong>Huge pages saved 34% at 2 MiB but only 8% at 64 MiB. Why?</strong></p>
+<h3 is-upgraded>Q. Huge pages saved 34% at 2 MiB but only 8% at 64 MiB. Why?</h3>
 <aside class="special"><p> A TLB miss costs about the same few tens of cycles everywhere. Next to a 16-cycle L2 hit that is huge; next to a 250-cycle DRAM access it is noise. </p>
 </aside>
-<p><strong><code>pattern</code></strong></p>
-<p><strong>&#39;s random order at 64 MiB costs ~5 ns; </strong></p>
-<p><strong><code>chase</code></strong></p>
-<p><strong> at 64 MiB costs ~120 ns. Why?</strong></p>
+<h3 is-upgraded>Q. <code>pattern</code>&#39;s random order at 64 MiB costs ~5 ns; <code>chase</code> at 64 MiB costs ~120 ns. Why?</h3>
 <aside class="special"><p><code>pattern</code> knows its addresses up front, so misses overlap (throughput). In <code>chase</code> each address comes out of the previous load, so misses run one at a time (latency). </p>
 </aside>
 
@@ -603,18 +585,16 @@ fn sum_below_branchy(data: &amp;[u8], t: u8) -&gt; u64 {
 <li>Sorted <code>branchy</code> rises from 0.67 to 1.01 cycles as more elements take the arm: that is the taken-path work itself, not misses.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>The first version showed a flat line and 0 branch misses. What happened?</strong></p>
+<h3 is-upgraded>Q. The first version showed a flat line and 0 branch misses. What happened?</h3>
 <aside class="special"><p> The compiler turned the <code>if</code> into a conditional move. With no data-dependent jump there is nothing to mispredict. The branch-miss counter is what proves it. </p>
 </aside>
-<p><strong>How does </strong></p>
-<p><strong><code>black_box(x)</code></strong></p>
-<p><strong> force a real branch?</strong></p>
+<h3 is-upgraded>Q. How does <code>black_box(x)</code> force a real branch?</h3>
 <aside class="special"><p><code>cmov</code> computes both sides and then picks one. The compiler may not run an opaque operation on a path the code says not to take, so it must keep a jump. </p>
 </aside>
-<p><strong>What does 0.5 branch misses per element mean?</strong></p>
+<h3 is-upgraded>Q. What does 0.5 branch misses per element mean?</h3>
 <aside class="special"><p> Five wrong guesses for every ten bytes, i.e. half the <code>if</code>s. The loop-back branch is also predicted, but it is always right. </p>
 </aside>
-<p><strong>Why is sorted order so much faster for the same work?</strong></p>
+<h3 is-upgraded>Q. Why is sorted order so much faster for the same work?</h3>
 <aside class="special"><p> The outcome is &#34;yes, yes, ... yes, no, no, ... no&#34;: one change per pass, so the predictor is wrong about once in a million bytes. </p>
 </aside>
 
@@ -689,33 +669,19 @@ std::thread::scope(|scope| {
 <li>64-byte padding was enough here. Some libraries pad to 128 bytes on x86 because the adjacent-line prefetcher fetches lines in 128-byte pairs; the struct is only 64-byte aligned, so this run does not show whether the two lines shared a pair.</li>
 </ul>
 <h2 is-upgraded>Check yourself</h2>
-<p><strong>Why is padding to 64 bytes enough, rather than 4096?</strong></p>
+<h3 is-upgraded>Q. Why is padding to 64 bytes enough, rather than 4096?</h3>
 <aside class="special"><p> Coherence works on 64-byte lines. Once the counters are in different lines, a write to one never invalidates the other; more padding only wastes memory. </p>
 </aside>
-<p><strong>Why </strong></p>
-<p><strong><code>load</code></strong></p>
-<p><strong> + </strong></p>
-<p><strong><code>store</code></strong></p>
-<p><strong> instead of </strong></p>
-<p><strong><code>fetch_add</code></strong></p>
-<p><strong>?</strong></p>
+<h3 is-upgraded>Q. Why <code>load</code> + <code>store</code> instead of <code>fetch_add</code>?</h3>
 <aside class="special"><p><code>fetch_add</code> is <code>lock xadd</code>, ~20 cycles even uncontended. Each counter has one writer, so a plain load and store is correct, and the slowdown measured is the line moving, not the atomic instruction. </p>
 </aside>
-<p><strong>Why wait for the </strong></p>
-<p><strong><code>ready</code></strong></p>
-<p><strong> flag before timing?</strong></p>
+<h3 is-upgraded>Q. Why wait for the <code>ready</code> flag before timing?</h3>
 <aside class="special"><p> Spawning and pinning a thread takes time. Without the flag, the first timed runs could happen with no partner writing, giving fake-fast numbers. </p>
 </aside>
-<p><strong>Why </strong></p>
-<p><strong><code>thread::scope</code></strong></p>
-<p><strong> instead of </strong></p>
-<p><strong><code>spawn</code></strong></p>
-<p><strong> + </strong></p>
-<p><strong><code>join</code></strong></p>
-<p><strong>?</strong></p>
+<h3 is-upgraded>Q. Why <code>thread::scope</code> instead of <code>spawn</code> + <code>join</code>?</h3>
 <aside class="special"><p> The partner borrows locals (<code>b</code>, <code>stop</code>, <code>ready</code>). With <code>spawn</code>, an early <code>?</code> return or a panic could skip the <code>join</code> and leave the thread writing freed memory, so the compiler forbids the borrow. <code>scope</code> joins every thread on every path, so it allows it. </p>
 </aside>
-<p><strong>Why pin the partner to a different core of the same type?</strong></p>
+<h3 is-upgraded>Q. Why pin the partner to a different core of the same type?</h3>
 <aside class="special"><p> On the same core the threads take turns and never fight over the line. On a core of the other type, its different design and clock add noise. </p>
 </aside>
 
