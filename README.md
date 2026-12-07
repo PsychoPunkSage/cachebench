@@ -4,7 +4,7 @@ Small Rust CLI that measures how memory access patterns interact with the CPU ca
 reading hardware counters directly through `perf_event_open` (no perf crate).
 
 ```
-cachebench [--core p|e|<cpu id>] [--warmup N] [--reps N] <experiment>
+cachebench [--core p|e|<cpu id>] [--warmup N] [--reps N] [--pages 4k|2m] <experiment>
 ```
 
 Each experiment pins itself to one CPU, runs warmup passes, then times `reps` passes.
@@ -102,3 +102,51 @@ Why:
 - L1d misses exceed 1 per access: ~1 for `data`, ~1/16 for the sequential `idx` stream,
   and the rest from page-table walks, since random access over 64 MiB misses the TLB on
   almost every access and the walker reads page-table entries through L1d.
+
+### `chase`: follow `i = next[i]` through a random single-cycle chain, 16 KiB .. 64 MiB
+
+`next` is a `u32` permutation built with Sattolo's algorithm (Fisher-Yates with `j` drawn
+from `[0, i)` instead of `[0, i]`), which always yields one cycle through every slot, so
+the walk touches the whole working set instead of looping in a small sub-cycle.
+Each load's address is the value of the previous load, so loads cannot overlap: ns/step
+is the latency of a single access. Each size runs at least 2^20 steps.
+
+`--pages 2m` allocates the chain 2 MiB aligned and marks it `MADV_HUGEPAGE` before the
+first write; the `hugeKiB` column is `AnonHugePages` from `/proc/self/smaps_rollup`,
+read while the buffer is live, to confirm the kernel actually backed it with huge pages.
+
+P-core, counters per step:
+
+| size | 4k cycles | 4k l1d-misses | 4k llc-misses | 2m cycles | 2m l1d-misses | 2m llc-misses | 2m hugeKiB |
+|---|---|---|---|---|---|---|---|
+| 16 KiB | 4.0 | 0.00 | 0.00 | 4.0 | 0.00 | 0.00 | 2048 |
+| 64 KiB | 5.3 | 0.00 | 0.00 | 5.3 | 0.00 | 0.00 | 2048 |
+| 256 KiB | 10.7 | 0.32 | 0.00 | 10.3 | 0.28 | 0.00 | 2048 |
+| 1 MiB | 18.9 | 0.82 | 0.00 | 15.4 | 0.82 | 0.00 | 2048 |
+| 2 MiB | 24.4 | 0.91 | 0.00 | 16.2 | 0.91 | 0.00 | 2048 |
+| 4 MiB | 38.1 | 0.96 | 0.00 | 31.6 | 0.96 | 0.00 | 4096 |
+| 8 MiB | 56.1 | 1.00 | 0.05 | 44.2 | 0.98 | 0.01 | 8192 |
+| 16 MiB | 117.6 | 1.02 | 0.77 | 90.8 | 0.99 | 0.68 | 16384 |
+| 32 MiB | 217.5 | 1.12 | 1.68 | 187.7 | 0.99 | 1.60 | 32768 |
+| 64 MiB | 274.1 | 1.38 | 2.09 | 252.9 | 1.00 | 2.04 | 65536 |
+
+`instructions` is 6.0 and `branch-misses` 0.0 per step on every row, so the cost is all
+memory. Cycles are shown instead of ns because the first row can run before the core
+has ramped its clock (16 KiB took 2.69 ns at 4k and 1.60 ns at 2m for the same 4.0 cycles).
+
+Why:
+- The staircase follows the hierarchy: ~4 cycles while the chain fits L1d (48 KiB),
+  ~10-16 in L2 (2.5 MiB), ~30-45 in L3 (12 MiB), ~250 once it spills to DRAM
+  (~100-120 ns). `l1d-misses` climbs to 1 as the chain leaves L1d; `llc-misses` rises
+  once it leaves L3.
+- With 4 KiB pages the curve ramps instead of stepping: the TLB covers only a few MiB,
+  so larger chains add page walks on top of the cache cost. 2 MiB pages cut 34% at
+  2 MiB and ~20% at 8-16 MiB.
+- At 64 MiB the saving is only 8%: a page walk costs a few tens of cycles because the
+  page-table entries mostly hit in cache, which is large next to an L2 hit but small
+  next to a DRAM access.
+- With 2 MiB pages `l1d-misses` is exactly 1.00 at 64 MiB, down from 1.38: the extra
+  0.38 per step at 4k are page-table reads, gone once 32 TLB entries cover the chain.
+- `llc-misses` stays ~2 per step even with huge pages, so the second L3 miss is not
+  the page walk. Likely the L2 adjacent-line prefetcher fetching the other half of each
+  128-byte pair, which this event also counts; not verified with a demand-only event.
