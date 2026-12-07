@@ -193,3 +193,42 @@ Why:
   at 0% taken, where the branch skips the work for free).
 - Sorted `branchy` rises from 0.67 to 1.01 cycles as more elements take the arm: the
   extra is the taken-path work itself, not misses.
+
+### `share`: two threads increment their own `u64` counters, same cache line vs padded apart
+
+The main thread (timed, counted) increments counter `a` `iters` times while a partner
+thread, pinned to another core of the same type, keeps incrementing counter `b`. The
+threads never touch each other's counter. Two layouts:
+- `shared`: `a` and `b` are adjacent fields of one 64-byte-aligned struct, so one line.
+- `padded`: each counter is wrapped in a `#[repr(align(64))]` struct, so one line each.
+
+Each increment is a `Relaxed` load + store, not `fetch_add`: each counter has a single
+writer, and a plain store avoids the `lock` prefix, so any slowdown comes from the line
+moving, not from atomic instructions. The main thread waits until the partner signals
+it is pinned and writing before timing starts. A unit test checks the layouts by
+comparing `address / 64` of the two counters.
+
+P-cores, main CPU 3, partner CPU 0, 100M increments, per increment:
+
+| layout | ns | cycles | l1d-misses |
+|---|---|---|---|
+| shared | 6.38 | 29.14 | 0.011 |
+| padded | 0.22 | 1.00 | 0.000 |
+
+Why:
+- Coherence works on whole lines: before a core writes, every other copy of the line
+  is invalidated. With `a` and `b` in one line, each write must first pull the line
+  back from the other core, so the line ping-pongs and every increment pays a
+  core-to-core transfer: 29x slower with no data shared at all.
+- Padded, each core keeps its own line in L1 and never has to ask for it, so an
+  increment is one store, 1 cycle.
+- `l1d-misses` stays near 0 even when shared: each load reads the value this thread just
+  stored, which store-to-load forwarding supplies without reading L1. The cost sits in
+  the store waiting for ownership of the line, which this read-miss event does not
+  count, so cycles are the evidence here.
+- Shared is noisier than single-core experiments (23.8 to 29.1 cycles across runs)
+  because the cost depends on how the two cores' writes interleave.
+- 64-byte padding is enough here: `padded` places the counters in adjacent lines and
+  still runs at 1.00 cycle. Some libraries pad to 128 bytes on x86 because Intel's
+  adjacent-line prefetcher fetches lines in 128-byte pairs; the struct is only 64-byte
+  aligned, so this run does not establish whether the two lines shared a pair.
