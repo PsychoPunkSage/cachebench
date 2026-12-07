@@ -1,4 +1,4 @@
-pub use clap::{Parser, Subcommand};
+pub use clap::{Parser, Subcommand, ValueEnum};
 use std::str::FromStr;
 
 /// Which CPU to pin the benchmark thread to.
@@ -39,6 +39,9 @@ pub struct Cli {
     /// Timed runs; must be odd so the median is a real sample.
     #[arg(long, global = true, default_value_t = 21, value_parser = parse_odd)]
     pub reps: usize,
+    /// Page size backing experiment buffers.
+    #[arg(long, value_enum, default_value = "4k")]
+    pub pages: Pages,
     #[command(subcommand)]
     pub cmd: Cmd,
 }
@@ -52,6 +55,14 @@ fn parse_odd(s: &str) -> Result<usize, String> {
     }
 
     Ok(n)
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug)]
+pub enum Pages {
+    #[value(name = "4k")]
+    Small,
+    #[value(name = "2m")]
+    Huge,
 }
 
 /// Experiment to run.

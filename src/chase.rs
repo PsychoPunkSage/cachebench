@@ -1,6 +1,12 @@
 use std::hint::black_box;
 
-use crate::{pattern::xorshift, perf::Group, bench::measure};
+use crate::{
+    bench::measure,
+    cli::Pages,
+    mem::{anon_huge_kib, Buf},
+    pattern::xorshift,
+    perf::Group,
+};
 
 /// Any nonzero value works; zero would make xorshift return 0 forever.
 const SEED: u64 = 0x9E3779B97F4A7C15;
@@ -10,23 +16,33 @@ const SEED: u64 = 0x9E3779B97F4A7C15;
 ///
 /// Each load's address is the result of the previous load, so loads cannot
 /// overlap: ns/step is the latency of one access at that working-set size.
-pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result<(), String> {
+pub fn run(
+    group: &Group,
+    size_mib: usize,
+    warmup: usize,
+    reps: usize,
+    pages: Pages,
+) -> Result<(), String> {
     let slot = std::mem::size_of::<u32>();
     let max_bytes = size_mib * 1024 * 1024;
 
-    println!("chase: 16 KiB .. {size_mib} MiB, warmup {warmup}, reps {reps}; counters are per step");
-    print!("  {:>9} {:>10}", "size", "ns/step");
+    println!(
+        "chase: 16 KiB .. {size_mib} MiB, pages {pages:?}, warmup {warmup}, reps {reps}; counters are per step"
+    );
+    print!("  {:>9} {:>10} {:>9}", "size", "ns/step", "hugeKiB");
     group.names.iter().for_each(|name| print!(" {name:>13}"));
     println!();
 
     let mut bytes = 16 * 1024;
     while bytes <= max_bytes {
         let n = bytes / slot;
-        let next = build_chain(n, SEED);
+        let mut buf = Buf::new(n, pages)?;
+        fill_chain(buf.as_mut_slice(), SEED);
+        let huge_kib = anon_huge_kib().unwrap_or(0);
         // At least 2^20 steps so small chains still run ~1 ms or more, enough to time.
         let steps = n.max(1 << 20);
 
-        let kernel = || chase(black_box(&next), steps);
+        let kernel = || chase(black_box(buf.as_slice()), steps);
         let s = measure(warmup, reps, group, kernel)?;
 
         let size = if bytes < 1024 * 1024 {
@@ -35,9 +51,10 @@ pub fn run(group: &Group, size_mib: usize, warmup: usize, reps: usize) -> Result
             format!("{} MiB", bytes / (1024 * 1024))
         };
         print!(
-            "  {:>9} {:>10.3}",
+            "  {:>9} {:>10.3} {:>9}",
             size,
-            s.median.as_secs_f64() * 1e9 / steps as f64
+            s.median.as_secs_f64() * 1e9 / steps as f64,
+            huge_kib
         );
         s.counters
             .iter()
@@ -57,16 +74,16 @@ fn chase(next: &[u32], steps: usize) -> u32 {
     curr
 }
 
-fn build_chain(n: usize, seed: u64) -> Vec<u32> {
-    let mut v: Vec<u32> = (0..n).map(|i| i as u32).collect();
+fn fill_chain(v: &mut [u32], seed: u64) {
+    for (i, x) in v.iter_mut().enumerate() {
+        *x = i as u32;
+    }
     let mut s = seed;
 
-    for i in (1..n).rev() {
-        let j = xorshift(&mut s) as usize % (i);
+    for i in (1..v.len()).rev() {
+        let j = xorshift(&mut s) as usize % i;
         v.swap(i, j);
     }
-
-    v
 }
 
 #[cfg(test)]
@@ -75,16 +92,16 @@ mod tests {
 
     #[test]
     fn chain_is_single_cycle() {
-        let n = 1000;
+        let mut v = [0u32; 1000];
         let seed = 2;
 
-        let next = build_chain(n, seed);
-        let mut visited = vec![false; n];
+        fill_chain(&mut v, seed);
+        let mut visited = vec![false; v.len()];
         let mut curr = 0;
 
-        for _ in 0..n {
+        for _ in 0..v.len() {
             visited[curr] = true;
-            curr = next[curr] as usize;
+            curr = v[curr] as usize;
         }
 
         assert_eq!(visited.iter().filter(|&&v| !v).count(), 0);
