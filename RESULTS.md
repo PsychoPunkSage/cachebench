@@ -1,15 +1,11 @@
-# cachebench
+# cachebench: detailed results
 
-Small Rust CLI that measures how memory access patterns interact with the CPU caches,
-reading hardware counters directly through `perf_event_open` (no perf crate).
+Full tables, counter readings and analysis for every experiment. The overview with
+graphs is in [README.md](README.md); the latest full run is in [`data/`](data/).
 
-```
-cachebench [--core p|e|<cpu id>] [--warmup N] [--reps N] [--pages 4k|2m] <experiment>
-```
-
-Each experiment pins itself to one CPU, runs warmup passes, then times `reps` passes.
-Every timed pass is wrapped by a counter group (reset, enable, run, disable, read);
-the tables show the median across passes.
+Tables here come from individual runs made while each experiment was built, so clock
+speed differs between sections (see the note on clocks in the README): compare cycles
+within a table, not across tables.
 
 ## Machine
 
