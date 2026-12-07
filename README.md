@@ -150,3 +150,46 @@ Why:
 - `llc-misses` stays ~2 per step even with huge pages, so the second L3 miss is not
   the page walk. Likely the L2 adjacent-line prefetcher fetching the other half of each
   128-byte pair, which this event also counts; not verified with a demand-only event.
+
+### `branch`: sum the bytes of a 1 MiB `u8` array that are below a threshold, random vs sorted
+
+The bytes are uniform random 0..255 (xorshift), so threshold `t` makes `x < t` true for
+`t/256` of the elements. The same bytes are run in random order and sorted. Two kernels:
+- `cmov`: plain `if x < t { sum += x }`. The compiler turns it into `cmp` + `cmovae`
+  (pick `x` or 0, always add), so no branch depends on the data.
+- `branchy`: the same, with `black_box(x)` in the taken arm. The compiler cannot run an
+  opaque call speculatively, so it must keep a real conditional jump.
+
+1 MiB stays in L2 and is read sequentially, so cache misses are ~0 and only the branch
+costs time. P-core, counters per element:
+
+| taken% | random cmov cycles | random branchy cycles | random branchy br-miss | sorted branchy cycles | sorted branchy br-miss |
+|---|---|---|---|---|---|
+| 0.0 | 0.83 | 0.67 | 0.000 | 0.67 | 0.000 |
+| 12.5 | 0.84 | 5.29 | 0.164 | 0.72 | 0.000 |
+| 25.0 | 0.84 | 8.66 | 0.290 | 0.76 | 0.000 |
+| 37.5 | 0.85 | 11.79 | 0.409 | 0.80 | 0.000 |
+| 50.0 | 0.84 | 13.43 | 0.497 | 0.85 | 0.000 |
+| 62.5 | 0.84 | 10.41 | 0.405 | 0.89 | 0.000 |
+| 75.0 | 0.83 | 7.84 | 0.287 | 0.93 | 0.000 |
+| 87.5 | 0.82 | 5.15 | 0.164 | 0.97 | 0.000 |
+| 99.6 | 0.84 | 1.15 | 0.004 | 1.01 | 0.000 |
+
+`cmov` is 0.82-0.85 cycles with 0 branch misses on every row in both orders.
+
+Why:
+- Random order: the outcome of each `x < t` is independent of the last, so the
+  predictor has nothing to learn. Misses peak at 0.50 per element at 50% taken and fall
+  off symmetrically; at 99.6% the 0.004 is the 1/256 of bytes equal to 255.
+- Sorted order: the outcome flips once per pass (all taken, then none), so misses are
+  ~0 on every row and the same work runs up to 16x faster.
+- Cost of one miss: subtracting the sorted row (same work, no misses) from the random
+  row and dividing by misses gives 25-28 cycles, e.g. (13.43 - 0.85) / 0.497 = 25.3 at
+  50% and (5.29 - 0.72) / 0.164 = 27.9 at 12.5%.
+- At 12.5% and 87.5% the predictor misses 0.164 per element, more than the 0.125 of
+  always guessing the common outcome: it keeps fitting patterns to random history.
+- `cmov` costs the same everywhere because it always does the work. It wins on
+  unpredictable data and loses slightly when the branch is predictable (0.84 vs 0.67
+  at 0% taken, where the branch skips the work for free).
+- Sorted `branchy` rises from 0.67 to 1.01 cycles as more elements take the arm: the
+  extra is the taken-path work itself, not misses.
