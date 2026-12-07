@@ -95,19 +95,19 @@ target/release/cachebench [--core p|e|<id>] [--warmup N] [--reps N] [--pages 4k|
 
 ### Check yourself
 
-**Why stop the clock before `group.disable()`, not after?**
+#### Q. Why stop the clock before `group.disable()`, not after?
 
 <aside class="positive">
 <code>disable</code> is an <code>ioctl</code> syscall. Timing it would add a fixed syscall cost to every measurement, which matters most for short kernels.
 </aside>
 
-**Why must `--reps` be odd?**
+#### Q. Why must `--reps` be odd?
 
 <aside class="positive">
 With an odd count the median is one real measured run. With an even count it would be the mean of the two middle runs, a value that never happened.
 </aside>
 
-**What goes wrong without `black_box`?**
+#### Q. What goes wrong without `black_box`?
 
 <aside class="positive">
 The compiler sees a loop whose result is unused (or whose input is a constant) and deletes or precomputes it. You would time nothing and get impossibly fast numbers.
@@ -148,13 +148,13 @@ cachebench --core e seq
 
 ### Check yourself
 
-**The E-core needs fewer cycles per element yet takes longer. How?**
+#### Q. The E-core needs fewer cycles per element yet takes longer. How?
 
 <aside class="positive">
 Memory latency is fixed in nanoseconds. A slower clock means each nanosecond of waiting costs fewer cycles, so the cycle count drops while wall time grows.
 </aside>
 
-**Why are L1d misses below 1/16 per element?**
+#### Q. Why are L1d misses below 1/16 per element?
 
 <aside class="positive">
 A 64 B line holds 16 <code>u32</code>s, so a plain miss per line would be 1/16. The prefetchers fetch lines ahead of the loads, so many lines are already in L1d on arrival.
@@ -191,13 +191,13 @@ d.iter().step_by(k).map(|e| *e as u64).sum::<u64>()
 
 ### Check yourself
 
-**Why does the cost per access jump around a 64 B stride?**
+#### Q. Why does the cost per access jump around a 64 B stride?
 
 <aside class="positive">
 Memory moves in 64 B lines. Below 64 B, several accesses share each fetched line; from 64 B on, every access needs a line of its own.
 </aside>
 
-**Why is k = 1 slower than `seq` when both read every element?**
+#### Q. Why is k = 1 slower than `seq` when both read every element?
 
 <aside class="positive">
 Different code: <code>seq</code> vectorises (4 elements per instruction), while <code>step_by</code> with a runtime step stays scalar, so it spends more instructions per element.
@@ -232,13 +232,13 @@ idx.iter().map(|e| d[*e as usize] as u64).sum::<u64>()
 
 ### Check yourself
 
-**How can random access cost 5 ns when one DRAM access takes ~100 ns?**
+#### Q. How can random access cost 5 ns when one DRAM access takes ~100 ns?
 
 <aside class="positive">
 The CPU doesn't predict anything: it already knows the addresses, because <code>idx</code> is read in order. It starts many loads together, so ~20 misses overlap.
 </aside>
 
-**What would remove that overlap?**
+#### Q. What would remove that overlap?
 
 <aside class="positive">
 Making each address depend on the previous load's result, which is exactly the pointer chase in the next step.
@@ -330,37 +330,37 @@ memory.
 
 ### Check yourself
 
-**Why `% i` and not `% (i + 1)` in Sattolo's loop?**
+#### Q. Why `% i` and not `% (i + 1)` in Sattolo's loop?
 
 <aside class="positive">
 With <code>j == i</code> allowed, a swap can do nothing and leave a slot pointing to itself, a loop that never joins the rest. <code>% i</code> makes every swap glue two loops together.
 </aside>
 
-**Why must the seed be nonzero?**
+#### Q. Why must the seed be nonzero?
 
 <aside class="positive">
 xorshift with state 0 returns 0 forever, so every <code>j = 0</code>. The chain is still one cycle, but in order (0 -&gt; 1 -&gt; 2 ...), which the prefetcher follows: a sequential scan, not a latency test.
 </aside>
 
-**Why at least 2^20 steps per size?**
+#### Q. Why at least 2^20 steps per size?
 
 <aside class="positive">
 At 16 KiB one lap is 4096 steps, ~4 µs: too short to time reliably. Extra laps over a small chain are still the same loop.
 </aside>
 
-**Why call `madvise` before the first write?**
+#### Q. Why call `madvise` before the first write?
 
 <aside class="positive">
 The kernel decides a page's size when the page is first touched. Writing first creates 4 KiB pages, and a later <code>madvise</code> is too late.
 </aside>
 
-**Huge pages saved 34% at 2 MiB but only 8% at 64 MiB. Why?**
+#### Q. Huge pages saved 34% at 2 MiB but only 8% at 64 MiB. Why?
 
 <aside class="positive">
 A TLB miss costs about the same few tens of cycles everywhere. Next to a 16-cycle L2 hit that is huge; next to a 250-cycle DRAM access it is noise.
 </aside>
 
-**`pattern`'s random order at 64 MiB costs ~5 ns; `chase` at 64 MiB costs ~120 ns. Why?**
+#### Q. `pattern`'s random order at 64 MiB costs ~5 ns; `chase` at 64 MiB costs ~120 ns. Why?
 
 <aside class="positive">
 <code>pattern</code> knows its addresses up front, so misses overlap (throughput). In <code>chase</code> each address comes out of the previous load, so misses run one at a time (latency).
@@ -436,25 +436,25 @@ P-core, counters per element:
 
 ### Check yourself
 
-**The first version showed a flat line and 0 branch misses. What happened?**
+#### Q. The first version showed a flat line and 0 branch misses. What happened?
 
 <aside class="positive">
 The compiler turned the <code>if</code> into a conditional move. With no data-dependent jump there is nothing to mispredict. The branch-miss counter is what proves it.
 </aside>
 
-**How does `black_box(x)` force a real branch?**
+#### Q. How does `black_box(x)` force a real branch?
 
 <aside class="positive">
 <code>cmov</code> computes both sides and then picks one. The compiler may not run an opaque operation on a path the code says not to take, so it must keep a jump.
 </aside>
 
-**What does 0.5 branch misses per element mean?**
+#### Q. What does 0.5 branch misses per element mean?
 
 <aside class="positive">
 Five wrong guesses for every ten bytes, i.e. half the <code>if</code>s. The loop-back branch is also predicted, but it is always right.
 </aside>
 
-**Why is sorted order so much faster for the same work?**
+#### Q. Why is sorted order so much faster for the same work?
 
 <aside class="positive">
 The outcome is "yes, yes, ... yes, no, no, ... no": one change per pass, so the predictor is wrong about once in a million bytes.
@@ -542,31 +542,31 @@ P-cores, main CPU 3, partner CPU 0, 100M increments, per increment:
 
 ### Check yourself
 
-**Why is padding to 64 bytes enough, rather than 4096?**
+#### Q. Why is padding to 64 bytes enough, rather than 4096?
 
 <aside class="positive">
 Coherence works on 64-byte lines. Once the counters are in different lines, a write to one never invalidates the other; more padding only wastes memory.
 </aside>
 
-**Why `load` + `store` instead of `fetch_add`?**
+#### Q. Why `load` + `store` instead of `fetch_add`?
 
 <aside class="positive">
 <code>fetch_add</code> is <code>lock xadd</code>, ~20 cycles even uncontended. Each counter has one writer, so a plain load and store is correct, and the slowdown measured is the line moving, not the atomic instruction.
 </aside>
 
-**Why wait for the `ready` flag before timing?**
+#### Q. Why wait for the `ready` flag before timing?
 
 <aside class="positive">
 Spawning and pinning a thread takes time. Without the flag, the first timed runs could happen with no partner writing, giving fake-fast numbers.
 </aside>
 
-**Why `thread::scope` instead of `spawn` + `join`?**
+#### Q. Why `thread::scope` instead of `spawn` + `join`?
 
 <aside class="positive">
 The partner borrows locals (<code>b</code>, <code>stop</code>, <code>ready</code>). With <code>spawn</code>, an early <code>?</code> return or a panic could skip the <code>join</code> and leave the thread writing freed memory, so the compiler forbids the borrow. <code>scope</code> joins every thread on every path, so it allows it.
 </aside>
 
-**Why pin the partner to a different core of the same type?**
+#### Q. Why pin the partner to a different core of the same type?
 
 <aside class="positive">
 On the same core the threads take turns and never fight over the line. On a core of the other type, its different design and clock add noise.
